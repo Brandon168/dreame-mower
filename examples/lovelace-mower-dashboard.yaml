@@ -1,0 +1,214 @@
+# Sanitized example dashboard for the legacy Dreame/MOVA mower integration.
+#
+# This is an illustrative Lovelace fragment, not a drop-in configuration:
+# replace the example entity IDs with entities created by the integration.
+# It intentionally contains no credentials, hostnames, device identifiers,
+# coordinates, personal zone names, or account-specific mower data.
+#
+# Status design:
+# - Mower activity answers "what is the machine doing now?" and appears once.
+# - Power combines battery and charging state in one compact card.
+# - Run context contains task lifecycle and progress.
+# - Vendor status remains a detail/diagnostic value, not a second headline.
+#
+# This example uses the stable entity keys from dreame_mower. If the newer
+# dreame_lawn_mower integration is installed, use its companion example instead
+# of mixing both integrations in one summary grid.
+
+views:
+  - title: Mower
+    path: mower
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: At a glance
+            icon: mdi:robot-mower
+            heading_style: title
+          - type: tile
+            entity: lawn_mower.example_mower
+            name: Mower activity
+          - type: entities
+            title: Power
+            show_header_toggle: false
+            entities:
+              - entity: sensor.example_mower_battery
+                name: Battery
+              - entity: sensor.example_mower_charging_status
+                name: Charging
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Run context
+            icon: mdi:clipboard-text-clock-outline
+            heading_style: subtitle
+          - type: markdown
+            content: >-
+              Activity above is the physical mower state. These values describe
+              the job lifecycle and progress, so they are not a second activity
+              headline.
+          - type: tile
+            entity: sensor.example_mower_current_task
+            name: Task status
+            state_content: state
+          - type: tile
+            entity: sensor.example_mower_mowing_progress
+            name: Progress
+            state_content: state
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Start a run
+            icon: mdi:play-circle-outline
+            heading_style: subtitle
+          - type: markdown
+            content: >-
+              Use explicit actions so the selected zone and selected edge cannot
+              be confused.
+          - type: tile
+            entity: select.example_mower_zone_target
+            name: Single zone target
+            features:
+              - type: select-options
+            tap_action:
+              action: none
+          - type: tile
+            entity: select.example_mower_edge_target
+            name: Single edge target
+            features:
+              - type: select-options
+            tap_action:
+              action: none
+          - type: button
+            entity: script.example_mower_start_all_area
+            name: Start all-area run
+            icon: mdi:select-all
+            icon_height: 25px
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.example_mower_start_all_area
+              confirmation:
+                text: Start the all-area run?
+          - type: button
+            entity: script.example_mower_start_selected_zone
+            name: Start selected zone
+            icon: mdi:grass
+            icon_height: 25px
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.example_mower_start_selected_zone
+              confirmation:
+                text: Start the selected zone only?
+          - type: button
+            entity: script.example_mower_start_selected_edge
+            name: Start selected edge
+            icon: mdi:border-all
+            icon_height: 25px
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.example_mower_start_selected_edge
+              confirmation:
+                text: Start the selected edge only?
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Ordered multi-zone run
+            icon: mdi:format-list-numbered
+            heading_style: subtitle
+          - type: markdown
+            content: >-
+              Select one or more zones in mowing order. Leave trailing positions
+              as `None`, then use the confirmed start action below.
+          - type: tile
+            entity: input_select.example_mower_first_zone
+            name: 1st zone to mow
+            features:
+              - type: select-options
+            tap_action:
+              action: none
+          - type: tile
+            entity: input_select.example_mower_second_zone
+            name: 2nd zone to mow
+            features:
+              - type: select-options
+            tap_action:
+              action: none
+          - type: tile
+            entity: input_select.example_mower_third_zone
+            name: 3rd zone to mow
+            features:
+              - type: select-options
+            tap_action:
+              action: none
+          - type: button
+            entity: script.example_mower_start_ordered_zones
+            name: Start ordered multi-zone run
+            icon: mdi:play-circle-outline
+            icon_height: 25px
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.example_mower_start_ordered_zones
+              confirmation:
+                text: Start all selected zones in the displayed order?
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Maps and diagnostics
+            icon: mdi:map-outline
+            heading_style: subtitle
+          - type: picture-entity
+            entity: camera.example_mower_map
+            name: Mower map
+            show_name: false
+            show_state: false
+            camera_view: auto
+            fit_mode: contain
+            aspect_ratio: 16x9
+            grid_options:
+              columns: full
+          - type: entities
+            title: Detail
+            show_header_toggle: false
+            entities:
+              - entity: sensor.example_mower_status
+                name: Device state detail
+              - entity: sensor.example_mower_device_code
+                name: Device notice code
+              - entity: sensor.example_mower_bluetooth_connection
+                name: Bluetooth
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Mower settings
+            icon: mdi:cog-outline
+            heading_style: subtitle
+          - type: tile
+            entity: number.example_mower_cutting_height
+            name: Cutting height
+            features:
+              - type: numeric-input
+                style: buttons
+            tap_action:
+              action: none
+
+# Recommended supporting behavior, kept outside this example because it is
+# integration/configuration-specific:
+# - Validate duplicate/empty ordered selections before calling the mower.
+# - Keep status and device-code sensors in a detail/diagnostic area.
+# - Use the new dreame_lawn_mower integration's example when migrating; do not
+#   mix both integrations' status entities in a single summary grid.
