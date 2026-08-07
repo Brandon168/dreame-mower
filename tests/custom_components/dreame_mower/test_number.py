@@ -46,12 +46,13 @@ async def _setup_entry(coordinator):
 
 
 @pytest.mark.asyncio
-async def test_setup_adds_the_cutting_height_entity_for_adjustable_models():
-    """Models with an adjustable cutting height should get the entity."""
+async def test_setup_adds_cutting_height_and_direction_entities_for_adjustable_models():
+    """Adjustable models expose both supported mower preference controls."""
     entities = await _setup_entry(_make_coordinator())
 
-    assert len(entities) == 1
+    assert len(entities) == 2
     assert isinstance(entities[0], DreameMowerCuttingHeightNumber)
+    assert entities[1].unique_id.endswith("_mowing_direction_degrees")
 
 
 @pytest.mark.asyncio

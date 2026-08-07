@@ -37,6 +37,7 @@ async def async_setup_entry(
             DreameMowerEdgeSelect(coordinator),
             DreameMowerZoneSelect(coordinator),
             DreameMowerSpotSelect(coordinator),
+            DreameMowerDirectionModeSelect(coordinator),
         ]
     )
 
@@ -273,3 +274,40 @@ class DreameMowerSpotSelect(DreameMowerEntity, SelectEntity):
             if self._option_label(spot_area) == option:
                 return int(spot_area["id"])
         return None
+
+
+_DIRECTION_MODE_LABELS = {
+    0: "None",
+    1: "Mow at angle",
+    2: "Checkerboard",
+}
+_DIRECTION_MODE_VALUES = {label: value for value, label in _DIRECTION_MODE_LABELS.items()}
+
+
+class DreameMowerDirectionModeSelect(DreameMowerEntity, SelectEntity):
+    """Select the direction mode for the active map's global preference."""
+
+    def __init__(self, coordinator: DreameMowerCoordinator) -> None:
+        super().__init__(coordinator, "mowing_direction_mode")
+        self._attr_name = "Mowing Direction Mode"
+        self._attr_icon = "mdi:compass-rose"
+
+    @property
+    def options(self) -> list[str]:
+        return list(_DIRECTION_MODE_VALUES)
+
+    @property
+    def current_option(self) -> str | None:
+        mode = self.coordinator.mowing_direction_mode
+        return _DIRECTION_MODE_LABELS.get(mode) if mode is not None else None
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in _DIRECTION_MODE_VALUES:
+            raise ValueError(f"Unknown mowing direction mode: {option}")
+        degrees = self.coordinator.mowing_direction_degrees
+        if degrees is None:
+            raise HomeAssistantError("Current mowing direction is not available")
+        if not await self.coordinator.async_set_mowing_direction(
+            _DIRECTION_MODE_VALUES[option], degrees
+        ):
+            raise HomeAssistantError(f"Failed to set mowing direction mode: {option}")

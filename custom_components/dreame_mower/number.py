@@ -38,7 +38,10 @@ async def async_setup_entry(
         )
         return
 
-    async_add_entities([DreameMowerCuttingHeightNumber(coordinator)])
+    async_add_entities([
+        DreameMowerCuttingHeightNumber(coordinator),
+        DreameMowerDirectionDegreesNumber(coordinator),
+    ])
 
 
 class DreameMowerCuttingHeightNumber(DreameMowerEntity, NumberEntity):
@@ -65,3 +68,28 @@ class DreameMowerCuttingHeightNumber(DreameMowerEntity, NumberEntity):
         """Set the cutting height for the active map."""
         if not await self.coordinator.async_set_cutting_height(value):
             raise HomeAssistantError(f"Failed to set the cutting height to {value} cm")
+
+
+class DreameMowerDirectionDegreesNumber(DreameMowerEntity, NumberEntity):
+    """Base mowing direction angle for the active map's global preference."""
+
+    _attr_icon = "mdi:compass-outline"
+    _attr_mode = NumberMode.SLIDER
+    _attr_native_min_value = 0
+    _attr_native_max_value = 179
+    _attr_native_step = 1
+
+    def __init__(self, coordinator: DreameMowerCoordinator) -> None:
+        super().__init__(coordinator, "mowing_direction_degrees")
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.mowing_direction_degrees
+
+    async def async_set_native_value(self, value: float) -> None:
+        degrees = int(round(value)) % 180
+        mode = self.coordinator.mowing_direction_mode
+        if mode is None:
+            raise HomeAssistantError("Current mowing direction mode is not available")
+        if not await self.coordinator.async_set_mowing_direction(mode, degrees):
+            raise HomeAssistantError(f"Failed to set mowing direction angle to {degrees} degrees")

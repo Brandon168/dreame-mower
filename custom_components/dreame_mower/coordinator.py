@@ -316,6 +316,26 @@ class DreameMowerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return whether the current map applies map-wide or per-zone preferences."""
         return self.device.mowing_preference_mode
 
+    @property
+    def mowing_direction_mode(self) -> int | None:
+        """Return the current map's direction mode."""
+        return self.device.mowing_direction_mode
+
+    @property
+    def mowing_direction_mode_name(self) -> str | None:
+        """Return the current map's direction mode label."""
+        return self.device.mowing_direction_mode_name
+
+    @property
+    def mowing_direction_degrees(self) -> int | None:
+        """Return the last/base direction angle."""
+        return self.device.mowing_direction_degrees
+
+    @property
+    def mowing_direction_next_degrees(self) -> int | None:
+        """Return the calculated next-run direction angle."""
+        return self.device.mowing_direction_next_degrees
+
     async def async_fetch_cutting_height(self) -> None:
         """Read the current map's cutting height from the device."""
         await self.device.refresh_cutting_height()
@@ -332,6 +352,24 @@ class DreameMowerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.device.refresh_cutting_height()
         await self.device.refresh_zone_cutting_heights()
         self.async_update_listeners()
+
+    async def async_fetch_mowing_direction(self) -> dict[str, Any] | None:
+        """Read the active map's direction preference."""
+        result = await self.device.refresh_mowing_direction()
+        self.async_update_listeners()
+        return result
+
+    async def async_set_mowing_direction(
+        self,
+        mode: int,
+        degrees: int,
+        map_id: int | None = None,
+        zone_id: int | None = None,
+    ) -> bool:
+        """Set direction while preserving the rest of the preference record."""
+        updated = await self.device.set_mowing_direction(mode, degrees, map_id, zone_id)
+        self.async_update_listeners()
+        return updated
 
     async def async_set_cutting_height(
         self,
@@ -543,8 +581,9 @@ class DreameMowerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Re-read the cutting heights after the active map changed."""
         try:
             await self.async_fetch_cutting_heights()
+            await self.async_fetch_mowing_direction()
         except Exception as ex:
-            _LOGGER.warning("Cutting height refresh on map change failed: %s", ex)
+            _LOGGER.warning("Cutting preference refresh on map change failed: %s", ex)
 
     async def _async_refresh_consumables_on_charging(self) -> None:
         """Fetch updated CMS counters when the device transitions to charging."""

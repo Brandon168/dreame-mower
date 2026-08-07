@@ -101,6 +101,10 @@ from .const import (
     MOWING_PREFERENCE_STATUS_INVALID,
     MOWING_PREFERENCE_STATUS_SUCCESS,
     MOWING_PREFERENCE_VERSION_INDEX,
+    MOWING_DIRECTION_DEGREES_INDEX,
+    MOWING_DIRECTION_MODE_CHECKERBOARD,
+    MOWING_DIRECTION_MODE_INDEX,
+    MOWING_DIRECTION_MODE_NAMES,
     MOWING_PREFERENCE_WRITE_VERSION,
     ZONE_CUTTING_HEIGHTS_PROPERTY_NAME,
     BATTERY_SETTING_CHARGING_PERIOD_ENABLED_INDEX,
@@ -242,6 +246,8 @@ class DreameMowerDevice:
         self._cutting_height: float | None = None
         self._zone_cutting_heights: dict[int, float] = {}
         self._mowing_preference_mode: MowingPreferenceMode | None = None
+        self._mowing_direction_mode: int | None = None
+        self._mowing_direction_degrees: int | None = None
 
         # Property change callbacks
         self._property_callbacks: list[Callable[[str, Any], None]] = []
@@ -526,6 +532,38 @@ class DreameMowerDevice:
     def mowing_preference_mode(self) -> MowingPreferenceMode | None:
         """Return whether the current map applies map-wide or per-zone preferences."""
         return self._mowing_preference_mode
+
+    @property
+    def mowing_direction_mode(self) -> int | None:
+        """Return the active map's mowing direction mode."""
+        return self._mowing_direction_mode
+
+    @property
+    def mowing_direction_mode_name(self) -> str | None:
+        """Return the active map's mowing direction mode label."""
+        if self._mowing_direction_mode is None:
+            return None
+        return MOWING_DIRECTION_MODE_NAMES.get(
+            self._mowing_direction_mode,
+            f"Unknown ({self._mowing_direction_mode})",
+        )
+
+    @property
+    def mowing_direction_degrees(self) -> int | None:
+        """Return the last/base mowing direction angle in degrees."""
+        return self._mowing_direction_degrees
+
+    @property
+    def mowing_direction_next_degrees(self) -> int | None:
+        """Return the direction expected for the next run from the current mode."""
+        degrees = self._mowing_direction_degrees
+        mode = self._mowing_direction_mode
+        if degrees is None or mode is None:
+            return None
+        # Angles are line orientations, so 180 degrees wraps to 0.
+        if mode == MOWING_DIRECTION_MODE_CHECKERBOARD:
+            return (degrees + 90) % 180
+        return degrees
 
     @property
     def task_target_map_id(self) -> int | None:
@@ -1997,6 +2035,8 @@ class DreameMowerDevice:
         self._cutting_height = None
         self._zone_cutting_heights = {}
         self._mowing_preference_mode = None
+        self._mowing_direction_mode = None
+        self._mowing_direction_degrees = None
 
     def _update_cutting_height_cache(
         self,
@@ -2029,6 +2069,102 @@ class DreameMowerDevice:
         if mode != self._mowing_preference_mode:
             self._mowing_preference_mode = mode
             self._notify_property_change(MOWING_PREFERENCE_MODE_PROPERTY_NAME, mode)
+
+    def _update_mowing_direction_cache(
+        self,
+        map_index: int,
+        mode: int,
+        degrees: int,
+    ) -> None:
+        """Cache direction data when it belongs to the active map."""
+        if not self._targets_current_map(map_index):
+            return
+        if mode != self._mowing_direction_mode:
+            self._mowing_direction_mode = mode
+            self._notify_property_change("mowing_direction_mode", mode)
+        if degrees != self._mowing_direction_degrees:
+            self._mowing_direction_degrees = degrees
+            self._notify_property_change("mowing_direction_degrees", degrees)
+
+    @staticmethod
+    def _record_mowing_direction(record: Sequence[int]) -> tuple[int, int] | None:
+        """Read direction mode and angle from a PRE preference record."""
+        if len(record) <= MOWING_DIRECTION_DEGREES_INDEX:
+            return None
+        try:
+            mode = int(record[MOWING_DIRECTION_MODE_INDEX])
+            degrees = int(record[MOWING_DIRECTION_DEGREES_INDEX]) % 180
+        except (TypeError, ValueError):
+            return None
+        return mode, degrees
+
+    async def refresh_mowing_direction(
+        self,
+        map_id: int | None = None,
+        zone_id: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Read the active map's direction preference without writing it."""
+        map_index = self._preference_map_index(map_id)
+        if map_index is None:
+            return None
+        area_id = MOWING_PREFERENCE_GLOBAL_AREA_ID if zone_id is None else zone_id
+        try:
+            record = await self._get_mowing_preference(map_index, area_id)
+        except Exception as ex:
+            _LOGGER.warning(
+                "Failed to read mowing direction for map index %s area %s: %s",
+                map_index,
+                area_id,
+                ex,
+            )
+            return None
+        if record is None:
+            return None
+        direction = self._record_mowing_direction(record)
+        if direction is None:
+            return None
+        mode, degrees = direction
+        if zone_id is None:
+            self._update_mowing_direction_cache(map_index, mode, degrees)
+        return {
+            "map_index": map_index,
+            "area_id": area_id,
+            "mode": mode,
+            "mode_name": MOWING_DIRECTION_MODE_NAMES.get(mode, f"Unknown ({mode})"),
+            "degrees": degrees,
+            "next_degrees": degrees,
+        }
+
+    async def set_mowing_direction(
+        self,
+        mode: int,
+        degrees: int,
+        map_id: int | None = None,
+        zone_id: int | None = None,
+    ) -> bool:
+        """Write direction fields while preserving all other PRE settings."""
+        if mode not in MOWING_DIRECTION_MODE_NAMES:
+            raise ValueError(f"Unsupported mowing direction mode: {mode}")
+        if not isinstance(degrees, int) or isinstance(degrees, bool) or not 0 <= degrees <= 180:
+            raise ValueError("Mowing direction degrees must be between 0 and 180")
+        map_index = self._preference_map_index(map_id)
+        if map_index is None:
+            return False
+        area_id = MOWING_PREFERENCE_GLOBAL_AREA_ID if zone_id is None else zone_id
+        record = await self._get_mowing_preference(map_index, area_id)
+        if record is None or len(record) <= MOWING_DIRECTION_DEGREES_INDEX:
+            return False
+        updated = list(record)
+        updated[MOWING_PREFERENCE_VERSION_INDEX] = MOWING_PREFERENCE_WRITE_VERSION
+        updated[MOWING_PREFERENCE_MAP_INDEX_INDEX] = map_index
+        updated[MOWING_PREFERENCE_AREA_ID_INDEX] = area_id
+        updated[MOWING_DIRECTION_MODE_INDEX] = mode
+        updated[MOWING_DIRECTION_DEGREES_INDEX] = degrees % 180
+        if not await self._set_mowing_preference(updated):
+            return False
+        if zone_id is None:
+            self._update_mowing_direction_cache(map_index, mode, degrees % 180)
+        return True
 
     @staticmethod
     def _normalize_cutting_height(height_cm: float) -> float:

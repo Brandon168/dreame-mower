@@ -42,6 +42,9 @@ async def async_setup_entry(
             DreameMowerBluetoothSensor(coordinator),
             DreameMowerDeviceCodeSensor(coordinator),
             DreameMowerTaskSensor(coordinator),
+            DreameMowerDirectionModeSensor(coordinator),
+            DreameMowerLastDirectionSensor(coordinator),
+            DreameMowerNextDirectionSensor(coordinator),
             DreameMowerProgressSensor(coordinator),
             DreameMowerConsumableHealthSensor(coordinator, "blade", 0, 6000, "mdi:scissors-cutting"),
             DreameMowerConsumableHealthSensor(coordinator, "brush", 1, 30000, "mdi:brush"),
@@ -312,4 +315,57 @@ class DreameMowerConsumableHealthSensor(DreameMowerEntity, SensorEntity):
             "used_hours": round(used / 60, 1),
             "remaining_hours": round(remaining / 60, 1),
             "total_hours": round(self._total_minutes / 60, 1),
+        }
+
+
+class DreameMowerDirectionModeSensor(DreameMowerEntity, SensorEntity):
+    """Current mowing direction mode from the active map preference."""
+
+    def __init__(self, coordinator: DreameMowerCoordinator) -> None:
+        super().__init__(coordinator, "mowing_direction_mode")
+        self._attr_icon = "mdi:compass-rose"
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coordinator.mowing_direction_mode_name
+
+
+class DreameMowerLastDirectionSensor(DreameMowerEntity, SensorEntity):
+    """Last/base mowing direction angle for the active map."""
+
+    def __init__(self, coordinator: DreameMowerCoordinator) -> None:
+        super().__init__(coordinator, "last_mowing_direction")
+        self._attr_icon = "mdi:compass-outline"
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_native_unit_of_measurement = "°"
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.mowing_direction_degrees
+
+
+class DreameMowerNextDirectionSensor(DreameMowerEntity, SensorEntity):
+    """Calculated direction for the next mowing session."""
+
+    def __init__(self, coordinator: DreameMowerCoordinator) -> None:
+        super().__init__(coordinator, "next_mowing_direction")
+        self._attr_icon = "mdi:compass-rose"
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_native_unit_of_measurement = "°"
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.mowing_direction_next_degrees
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "mode": self.coordinator.mowing_direction_mode_name,
+            "last_direction_degrees": self.coordinator.mowing_direction_degrees,
+            "rotation_degrees": (
+                90
+                if self.coordinator.mowing_direction_mode == 2
+                else 0
+            ),
         }

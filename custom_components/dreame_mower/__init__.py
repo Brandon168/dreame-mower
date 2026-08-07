@@ -84,8 +84,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if coordinator.device_type != DEVICE_TYPE_SWBOT and coordinator.supports_cutting_height:
         try:
             await coordinator.async_fetch_cutting_heights()
+            await coordinator.async_fetch_mowing_direction()
         except Exception as ex:
-            _LOGGER.warning("Initial cutting height fetch failed: %s", ex)
+            _LOGGER.warning("Initial mowing preference fetch failed: %s", ex)
 
     # Store coordinator in hass data
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
