@@ -169,7 +169,7 @@ class TestMissionCompletionEventHandler:
         
         test_arguments = [
             {"piid": 1, "value": 100},
-            {"piid": 8, "value": 253402300800},  # Very large timestamp (year 9999+)
+            {"piid": 8, "value": 253402300800000},  # Timestamp outside datetime's supported range
         ]
         
         result = handler._parse_mission_completion_event(test_arguments, notify_callback)

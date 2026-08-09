@@ -431,7 +431,14 @@ async def test_start_mowing_zones_rejects_missing_or_negative_vendor_ack(device)
     device._cloud_device.set_connected_state(True)
     await device.connect()
 
-    for action_result in ({"out": [{"r": -1}]}, {"accepted": True}):
+    for action_result in (
+        {"out": [{"r": -1}]},
+        {"accepted": True},
+        {"code": -1, "out": [{"r": 0}]},
+        {"code": 0, "out": [{"r": 0.5}]},
+        {"code": 0, "out": [{"r": False}]},
+        {"code": 0, "out": [{"r": "0"}]},
+    ):
         device._cloud_device.action_result = action_result
         assert await device.start_mowing_zones([3, 2, 1]) is False
 

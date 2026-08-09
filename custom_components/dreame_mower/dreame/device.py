@@ -2766,13 +2766,19 @@ class DreameMowerDevice:
         The cloud API normally returns ``{"out": [{"r": 0}]}`` for an
         accepted embedded action. Older test doubles and compatible cloud
         implementations may still return a boolean, which remains supported.
-        An explicit non-zero result or a response without an ``out`` result is
-        not an acknowledgement and must not be treated as success merely
-        because the response object is truthy.
+        An explicit non-zero envelope/result code or a response without an
+        ``out`` result is not an acknowledgement and must not be treated as
+        success merely because the response object is truthy. The vendor
+        response is JSON, so acknowledgement fields must retain their exact
+        integer shape; coercing floats, booleans, or numeric strings can turn a
+        malformed response into a false success.
         """
         if isinstance(result, bool):
             return result
         if not isinstance(result, dict):
+            return False
+
+        if "code" in result and (type(result["code"]) is not int or result["code"] != 0):
             return False
 
         output = result.get("out")
@@ -2781,10 +2787,7 @@ class DreameMowerDevice:
         first_result = output[0]
         if not isinstance(first_result, dict) or "r" not in first_result:
             return False
-        try:
-            return int(first_result["r"]) == 0
-        except (TypeError, ValueError):
-            return False
+        return type(first_result["r"]) is int and first_result["r"] == 0
 
     async def start_mowing_zones(self, zone_ids: list[int]) -> bool:
         """Start mowing specific zones by their IDs."""
