@@ -371,6 +371,25 @@ def test_extra_state_attributes_include_zones_and_contours():
     }
 
 
+def test_extra_state_attributes_include_ordered_zone_status():
+    """The lawn-mower entity exposes native queue status for dashboard use."""
+    coordinator = _make_coordinator()
+    coordinator.mower_control_status = {
+        "action": "continue",
+        "status": 0,
+        "value": [[3, -1], [2, 0], [1, 2]],
+        "zones": [[3, -1], [2, 0], [1, 2]],
+        "current_zone_id": 2,
+    }
+    entity = _make_entity(coordinator)
+
+    attributes = entity.extra_state_attributes
+
+    assert attributes["mower_control_zone_entries"] == [[3, -1], [2, 0], [1, 2]]
+    assert attributes["current_zone_id"] == 2
+    assert attributes["mower_control_status"]["value"] == [[3, -1], [2, 0], [1, 2]]
+
+
 @pytest.mark.asyncio
 async def test_set_cutting_height_service_delegates_to_the_coordinator():
     """The service should forward the height and optional map to the coordinator."""

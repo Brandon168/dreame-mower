@@ -41,6 +41,8 @@ from .mower_control import (
     CONTROL_ACTION_FIELD,
     CONTROL_STATUS_FIELD,
     CONTROL_VALUE_FIELD,
+    CONTROL_ZONES_FIELD,
+    CONTROL_CURRENT_ZONE_FIELD,
 )
 from .service5 import (
     Service5PropertyHandler,
@@ -115,6 +117,8 @@ __all__ = [
     "CONTROL_ACTION_FIELD",
     "CONTROL_STATUS_FIELD",
     "CONTROL_VALUE_FIELD",
+    "CONTROL_ZONES_FIELD",
+    "CONTROL_CURRENT_ZONE_FIELD",
     "Service5PropertyHandler",
     "SERVICE5_PROPERTY_105_PROPERTY_NAME",
     "SERVICE5_ENERGY_INDEX_PROPERTY_NAME",

@@ -106,6 +106,9 @@ class DreameMowerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "bluetooth_connected": self.device_bluetooth_connected,
             "charging_status": self.device_charging_status,
             "current_task_data": self.current_task_data,
+            "mower_control_status": self.mower_control_status,
+            "mower_control_zone_entries": self.mower_control_zone_entries,
+            "current_zone_id": self.current_zone_id,
             "task_status": self.device_task_status,
             "mowing_progress_percent": self.mowing_progress_percent,
             "current_area_sqm": self.current_area_sqm,
@@ -205,6 +208,21 @@ class DreameMowerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def current_task_data(self) -> dict | None:
         """Return current task data from TaskHandler."""
         return self.device.current_task_data
+
+    @property
+    def mower_control_status(self) -> dict[str, Any]:
+        """Return raw and normalized per-zone control status."""
+        return self.device.mower_control_status
+
+    @property
+    def mower_control_zone_entries(self) -> list[list[int]]:
+        """Return ordered per-zone status entries."""
+        return self.device.mower_control_zone_entries
+
+    @property
+    def current_zone_id(self) -> int | None:
+        """Return the currently active zone ID, if reported."""
+        return self.device.current_zone_id
 
     @property
     def device_task_status(self) -> str | None:

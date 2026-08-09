@@ -211,6 +211,13 @@ class DreameMowerTaskSensor(DreameMowerEntity, SensorEntity):
                 "region_id": task_data.get("region_id"),
                 "elapsed_time": task_data.get("elapsed_time"),
             })
+        mower_control_status = self.coordinator.mower_control_status
+        if isinstance(mower_control_status, dict) and mower_control_status.get("value") is not None:
+            attributes.update({
+                "mower_control_status": mower_control_status,
+                "mower_control_zone_entries": mower_control_status.get("zones", []),
+                "current_zone_id": mower_control_status.get("current_zone_id"),
+            })
         return attributes
 
 

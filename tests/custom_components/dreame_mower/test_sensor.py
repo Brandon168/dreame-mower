@@ -247,6 +247,24 @@ async def test_task_sensor_attributes(mock_coordinator):
     assert attrs["elapsed_time"] == 120
 
 
+async def test_task_sensor_attributes_include_ordered_zone_status(mock_coordinator):
+    """The task sensor exposes the raw queue and the active zone mapping."""
+    mock_coordinator.mower_control_status = {
+        "action": "continue",
+        "status": 0,
+        "value": [[3, -1], [2, 0], [1, 2]],
+        "zones": [[3, -1], [2, 0], [1, 2]],
+        "current_zone_id": 2,
+    }
+    sensor = DreameMowerTaskSensor(mock_coordinator)
+
+    attrs = sensor.extra_state_attributes
+
+    assert attrs["mower_control_zone_entries"] == [[3, -1], [2, 0], [1, 2]]
+    assert attrs["current_zone_id"] == 2
+    assert attrs["mower_control_status"]["value"] == [[3, -1], [2, 0], [1, 2]]
+
+
 async def test_task_sensor_attributes_empty_without_descriptor(mock_coordinator):
     """Test task sensor reports no attributes when no descriptor is cached."""
     mock_coordinator.current_task_data = None

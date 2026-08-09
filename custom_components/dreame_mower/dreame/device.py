@@ -368,6 +368,21 @@ class DreameMowerDevice:
         return task_handler.get_notification_data()
 
     @property
+    def mower_control_status(self) -> dict[str, Any]:
+        """Return the latest raw and normalized per-zone control status."""
+        return self._mower_control_handler.get_notification_data()
+
+    @property
+    def mower_control_zone_entries(self) -> list[list[int]]:
+        """Return per-zone status entries in the order reported by the mower."""
+        return self._mower_control_handler.zone_entries
+
+    @property
+    def current_zone_id(self) -> int | None:
+        """Return the zone currently reported as actively mowing."""
+        return self._mower_control_handler.current_zone_id
+
+    @property
     def charging_status(self) -> str | None:
         """Return charging status mapped text."""
         return self._charging_status
@@ -1267,7 +1282,7 @@ class DreameMowerDevice:
     async def resume(self) -> bool:
         """Resume mowing after pause (continueControl: embedded protocol {m:'a', p:0, o:5} via 2:50)."""
         result = await self._send_task_payload("resume", TASK_PAYLOAD_RESUME)
-        if not result:
+        if not self._task_response_succeeded(result):
             _LOGGER.error("Failed to send RESUME command")
             return False
         self._notify_property_change("activity", "mowing")
@@ -2587,7 +2602,7 @@ class DreameMowerDevice:
             _LOGGER.error("Failed to send start_mowing_all_area command: %s", ex)
             return False
 
-        if not result:
+        if not self._task_response_succeeded(result):
             _LOGGER.error("start_mowing_all_area command returned falsy result: %s", result)
             return False
 
@@ -2744,6 +2759,33 @@ class DreameMowerDevice:
             ),
         )
 
+    @staticmethod
+    def _task_response_succeeded(result: Any) -> bool:
+        """Return whether a task action was accepted by the mower.
+
+        The cloud API normally returns ``{"out": [{"r": 0}]}`` for an
+        accepted embedded action. Older test doubles and compatible cloud
+        implementations may still return a boolean, which remains supported.
+        An explicit non-zero result or a response without an ``out`` result is
+        not an acknowledgement and must not be treated as success merely
+        because the response object is truthy.
+        """
+        if isinstance(result, bool):
+            return result
+        if not isinstance(result, dict):
+            return False
+
+        output = result.get("out")
+        if not isinstance(output, list) or not output:
+            return False
+        first_result = output[0]
+        if not isinstance(first_result, dict) or "r" not in first_result:
+            return False
+        try:
+            return int(first_result["r"]) == 0
+        except (TypeError, ValueError):
+            return False
+
     async def start_mowing_zones(self, zone_ids: list[int]) -> bool:
         """Start mowing specific zones by their IDs."""
         if not zone_ids:
@@ -2760,7 +2802,7 @@ class DreameMowerDevice:
             _LOGGER.error("Failed to send start_mowing_zones command: %s", ex)
             return False
 
-        if not result:
+        if not self._task_response_succeeded(result):
             _LOGGER.error("start_mowing_zones command returned falsy result: %s", result)
             return False
 
@@ -2792,7 +2834,7 @@ class DreameMowerDevice:
             _LOGGER.error("Failed to send start_mowing_edges command: %s", ex)
             return False
 
-        if not result:
+        if not self._task_response_succeeded(result):
             _LOGGER.error("start_mowing_edges command returned falsy result: %s", result)
             return False
 
@@ -2817,7 +2859,7 @@ class DreameMowerDevice:
             _LOGGER.error("Failed to send start_mowing_spots command: %s", ex)
             return False
 
-        if not result:
+        if not self._task_response_succeeded(result):
             _LOGGER.error("start_mowing_spots command returned falsy result: %s", result)
             return False
 

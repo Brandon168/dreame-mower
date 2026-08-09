@@ -31,6 +31,7 @@ CONTROL_ACTION_FIELD = "action"
 CONTROL_STATUS_FIELD = "status"
 CONTROL_VALUE_FIELD = "value"
 CONTROL_ZONES_FIELD = "zones"
+CONTROL_CURRENT_ZONE_FIELD = "current_zone_id"
 
 
 class MowerControlAction(Enum):
@@ -57,7 +58,7 @@ class MowerControlStatusHandler:
         """Initialize mower control status handler."""
         self._action: MowerControlAction | None = None
         self._status_code: int | None = None
-        self._raw_status: list[list[int]] | None = None
+        self._raw_status: list[list[Any]] | None = None
         self._zone_entries: list[list[int]] = []
     
     def parse_value(self, value: Any) -> bool:
@@ -75,10 +76,9 @@ class MowerControlStatusHandler:
             if not isinstance(status_array, list):
                 raise ValueError(f"Invalid status array format: {status_array}")
             
-            self._raw_status = status_array
-            
             # Handle empty status array as valid case (no active zone session)
             if len(status_array) == 0:
+                self._raw_status = []
                 self._status_code = None
                 self._action = None
                 self._zone_entries = []
@@ -89,15 +89,28 @@ class MowerControlStatusHandler:
             for entry in status_array:
                 if not isinstance(entry, list) or len(entry) < 2:
                     raise ValueError(f"Invalid status entry format: {entry}")
-                code = int(entry[1])
+                if isinstance(entry[0], bool) or isinstance(entry[1], bool):
+                    raise ValueError(f"Invalid status entry values: {entry}")
+                try:
+                    zone_id = int(entry[0])
+                    code = int(entry[1])
+                except (TypeError, ValueError) as ex:
+                    raise ValueError(f"Invalid status entry values: {entry}") from ex
+                if isinstance(entry[0], float) and entry[0] != zone_id:
+                    raise ValueError(f"Invalid zone ID: {entry[0]}")
+                if isinstance(entry[1], float) and entry[1] != code:
+                    raise ValueError(f"Invalid status code: {entry[1]}")
                 if code not in _STATUS_CODE_TO_ACTION:
                     _LOGGER.warning(
                         "Unknown mower control status code: %d in message %s",
                         code, status_array
                     )
                     return False
-                zone_entries.append([entry[0], code])
+                zone_entries.append([zone_id, code])
             
+            # Commit only after every entry is valid. A malformed notification
+            # must not replace the last known-good queue with partial data.
+            self._raw_status = [list(entry) for entry in status_array]
             self._zone_entries = zone_entries
             
             # Primary action: use the actively-mowing zone (code=0), fall back to first entry
@@ -119,8 +132,11 @@ class MowerControlStatusHandler:
         return {
             CONTROL_ACTION_FIELD: self._action.value if self._action else None,
             CONTROL_STATUS_FIELD: self._status_code,
-            CONTROL_VALUE_FIELD: self._raw_status,
-            CONTROL_ZONES_FIELD: self._zone_entries,
+            CONTROL_VALUE_FIELD: (
+                None if self._raw_status is None else [list(entry) for entry in self._raw_status]
+            ),
+            CONTROL_ZONES_FIELD: [list(entry) for entry in self._zone_entries],
+            CONTROL_CURRENT_ZONE_FIELD: self.current_zone_id,
         }
     
     # Properties for direct access
@@ -135,14 +151,20 @@ class MowerControlStatusHandler:
         return self._action
     
     @property
-    def raw_status(self) -> list[list[int]] | None:
+    def raw_status(self) -> list[list[Any]] | None:
         """Return raw status array."""
-        return self._raw_status
+        return None if self._raw_status is None else [list(entry) for entry in self._raw_status]
 
     @property
     def zone_entries(self) -> list[list[int]]:
         """Return all zone entries [[zone_id, status_code], ...] from last parse."""
-        return self._zone_entries
+        return [list(entry) for entry in self._zone_entries]
+
+    @property
+    def current_zone_id(self) -> int | None:
+        """Return the zone reported as actively mowing by status code 0."""
+        active_entry = next((entry for entry in self._zone_entries if entry[1] == 0), None)
+        return None if active_entry is None else active_entry[0]
     
     @property
     def is_paused(self) -> bool | None:
@@ -235,6 +257,25 @@ class MowerControlPropertyHandler:
     def last_status_code(self) -> int | None:
         """Return last status code."""
         return self._last_status_code
+
+    @property
+    def raw_status(self) -> list[list[Any]] | None:
+        """Return the raw per-zone status array."""
+        return self._status_handler.raw_status
+
+    @property
+    def zone_entries(self) -> list[list[int]]:
+        """Return the ordered per-zone status entries."""
+        return self._status_handler.zone_entries
+
+    @property
+    def current_zone_id(self) -> int | None:
+        """Return the currently active zone ID, when one is reported."""
+        return self._status_handler.current_zone_id
+
+    def get_notification_data(self) -> Dict[str, Any]:
+        """Return the latest normalized per-zone status notification."""
+        return self._status_handler.get_notification_data()
     
     @property
     def is_paused(self) -> bool | None:

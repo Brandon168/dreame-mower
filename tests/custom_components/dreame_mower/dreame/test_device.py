@@ -412,6 +412,52 @@ async def test_start_mowing_zones_does_not_reuse_elapsed_time(device):
 
 
 @pytest.mark.asyncio
+async def test_start_mowing_zones_preserves_selector_order_and_vendor_ack(device):
+    """The native zone payload preserves UI order and accepts r=0 responses."""
+    device._cloud_device.set_connected_state(True)
+    await device.connect()
+    device._cloud_device.action_result = {"out": [{"r": 0}]}
+
+    result = await device.start_mowing_zones([3, 2, 1])
+
+    assert result is True
+    _, _, parameters, _ = device._cloud_device.action_calls[0]
+    assert parameters == [{"m": "a", "p": 0, "o": 102, "d": {"region": [3, 2, 1]}}]
+
+
+@pytest.mark.asyncio
+async def test_start_mowing_zones_rejects_missing_or_negative_vendor_ack(device):
+    """A truthy but rejected/malformed action response must not start mowing."""
+    device._cloud_device.set_connected_state(True)
+    await device.connect()
+
+    for action_result in ({"out": [{"r": -1}]}, {"accepted": True}):
+        device._cloud_device.action_result = action_result
+        assert await device.start_mowing_zones([3, 2, 1]) is False
+
+
+def test_mower_control_status_exposes_ordered_entries_and_current_zone(device):
+    """2:56 telemetry is available through the device-level status contract."""
+    device._handle_message(
+        {
+            "method": "properties_changed",
+            "params": [
+                {
+                    "siid": 2,
+                    "piid": 56,
+                    "value": {"status": [[3, -1], [2, 0], [1, 2]]},
+                }
+            ],
+        }
+    )
+
+    assert device.mower_control_zone_entries == [[3, -1], [2, 0], [1, 2]]
+    assert device.current_zone_id == 2
+    assert device.mower_control_status["value"] == [[3, -1], [2, 0], [1, 2]]
+    assert device.mower_control_status["current_zone_id"] == 2
+
+
+@pytest.mark.asyncio
 async def test_start_mowing_zones_rejects_unknown_zone_ids(device):
     """Zone mowing should reject zone IDs that are not present in the loaded map."""
     device._cloud_device.set_connected_state(True)

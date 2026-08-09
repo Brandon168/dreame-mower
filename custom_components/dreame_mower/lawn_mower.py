@@ -260,6 +260,11 @@ class DreameMowerLawnMower(DreameMowerEntity, LawnMowerEntity):
             attributes["current_map_id"] = current_map_id
         if task_target_map_id is not None:
             attributes["task_target_map_id"] = task_target_map_id
+        mower_control_status = self.coordinator.mower_control_status
+        if isinstance(mower_control_status, dict) and mower_control_status.get("value") is not None:
+            attributes["mower_control_status"] = mower_control_status
+            attributes["mower_control_zone_entries"] = mower_control_status.get("zones", [])
+            attributes["current_zone_id"] = mower_control_status.get("current_zone_id")
         if self.coordinator.supports_cutting_height:
             # Exposed so automations can read back what set_cutting_height did and
             # tell whether the map-wide height is the one currently in effect.

@@ -130,6 +130,35 @@ class TestMowerControlStatusHandler:
         assert self.handler.status_code == 0
         assert self.handler.zone_entries == [[2, -1], [1, 0], [3, -1]]
 
+    def test_parse_preserves_queue_order_and_maps_active_zone(self):
+        """The raw status order is preserved while code 0 identifies the active zone."""
+        status_data = {'status': [[3, -1], [2, 0], [1, 2]]}
+
+        assert self.handler.parse_value(status_data) is True
+        assert self.handler.raw_status == [[3, -1], [2, 0], [1, 2]]
+        assert self.handler.zone_entries == [[3, -1], [2, 0], [1, 2]]
+        assert self.handler.current_zone_id == 2
+        assert self.handler.get_notification_data()["current_zone_id"] == 2
+
+    def test_parse_legacy_numeric_string_entries(self):
+        """Older telemetry with numeric strings remains readable and normalized."""
+        status_data = {'status': [['3', '-1'], ['2', '0']]}
+
+        assert self.handler.parse_value(status_data) is True
+        assert self.handler.raw_status == [['3', '-1'], ['2', '0']]
+        assert self.handler.zone_entries == [[3, -1], [2, 0]]
+        assert self.handler.current_zone_id == 2
+
+    def test_parse_invalid_update_keeps_last_valid_status(self):
+        """Malformed telemetry must not replace the last known-good queue."""
+        assert self.handler.parse_value({'status': [[3, -1], [2, 0]]}) is True
+
+        assert self.handler.parse_value({'status': [[3, -1], [2, 99]]}) is False
+
+        assert self.handler.raw_status == [[3, -1], [2, 0]]
+        assert self.handler.zone_entries == [[3, -1], [2, 0]]
+        assert self.handler.current_zone_id == 2
+
     def test_parse_zone_session_notification_includes_zones(self):
         """Test that get_notification_data includes zone entries."""
         status_data = {'status': [[1, -1], [3, 0]]}
