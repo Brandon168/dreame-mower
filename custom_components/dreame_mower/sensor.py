@@ -42,6 +42,7 @@ async def async_setup_entry(
             DreameMowerBluetoothSensor(coordinator),
             DreameMowerDeviceCodeSensor(coordinator),
             DreameMowerTaskSensor(coordinator),
+            DreameMowerZoneTaskMatrixSensor(coordinator),
             DreameMowerProgressSensor(coordinator),
             DreameMowerConsumableHealthSensor(coordinator, "blade", 0, 6000, "mdi:scissors-cutting"),
             DreameMowerConsumableHealthSensor(coordinator, "brush", 1, 30000, "mdi:brush"),
@@ -219,6 +220,65 @@ class DreameMowerTaskSensor(DreameMowerEntity, SensorEntity):
                 "current_zone_id": mower_control_status.get("current_zone_id"),
             })
         return attributes
+
+
+class DreameMowerZoneTaskMatrixSensor(DreameMowerEntity, SensorEntity):
+    """Expose the mower's raw per-zone task matrix as a recorder-friendly state.
+
+    The firmware reports property 2:56 as ``[[zone_id, status_code], ...]``.
+    The existing task sensor keeps this data in attributes, but Home Assistant's
+    recorder does not retain those attribute-only changes reliably.  Encoding the
+    matrix in the sensor state makes each firmware transition durable without
+    changing any mower command or interpreting the reported list as an execution
+    queue.
+    """
+
+    def __init__(self, coordinator: DreameMowerCoordinator) -> None:
+        """Initialize the zone-task matrix sensor."""
+        super().__init__(coordinator, "zone_task_matrix")
+        self._attr_name = "Zone Task Matrix"
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_icon = "mdi:format-list-numbered"
+
+    def _zone_entries(self) -> list[list[int]]:
+        """Return validated zone/status pairs in the order reported by firmware."""
+        entries = self.coordinator.mower_control_zone_entries
+        if not isinstance(entries, list):
+            return []
+
+        normalized: list[list[int]] = []
+        for entry in entries:
+            if not isinstance(entry, (list, tuple)) or len(entry) < 2:
+                continue
+            try:
+                normalized.append([int(entry[0]), int(entry[1])])
+            except (TypeError, ValueError):
+                continue
+        return normalized
+
+    @property
+    def native_value(self) -> str:
+        """Return a compact, recorder-friendly representation of property 2:56."""
+        entries = self._zone_entries()
+        if not entries:
+            return "none"
+        return ",".join(f"{zone_id}:{status_code}" for zone_id, status_code in entries)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return decoded matrix fields without rewriting their reported order."""
+        entries = self._zone_entries()
+        status = self.coordinator.mower_control_status
+        status = status if isinstance(status, dict) else {}
+        return {
+            "zone_entries": entries,
+            "reported_zone_order": [entry[0] for entry in entries],
+            "active_zone_id": self.coordinator.current_zone_id,
+            "queued_zone_ids": [zone_id for zone_id, code in entries if code == -1],
+            "completed_zone_ids": [zone_id for zone_id, code in entries if code == 2],
+            "action": status.get("action"),
+            "status_code": status.get("status"),
+        }
 
 
 class DreameMowerProgressSensor(DreameMowerEntity, SensorEntity):

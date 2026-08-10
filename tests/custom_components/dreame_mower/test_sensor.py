@@ -16,6 +16,7 @@ from custom_components.dreame_mower.sensor import (
     DreameMowerBluetoothSensor,
     DreameMowerDeviceCodeSensor,
     DreameMowerTaskSensor,
+    DreameMowerZoneTaskMatrixSensor,
     DreameMowerProgressSensor,
 )
 from custom_components.dreame_mower.config_flow import (
@@ -46,6 +47,9 @@ def mock_coordinator():
     coordinator.device_code_description = "OK"
     coordinator.current_task_data = None
     coordinator.device_task_status = None
+    coordinator.mower_control_status = {}
+    coordinator.mower_control_zone_entries = []
+    coordinator.current_zone_id = None
     coordinator.device_status_code = DeviceStatus.CHARGING_COMPLETE
     coordinator.mowing_progress_percent = None
     coordinator.current_area_sqm = None
@@ -270,6 +274,61 @@ async def test_task_sensor_attributes_empty_without_descriptor(mock_coordinator)
     mock_coordinator.current_task_data = None
     sensor = DreameMowerTaskSensor(mock_coordinator)
     assert sensor.extra_state_attributes == {}
+
+
+async def test_zone_task_matrix_sensor_preserves_reported_order(mock_coordinator):
+    """The diagnostic state preserves list order and separately identifies status."""
+    mock_coordinator.mower_control_zone_entries = [[3, -1], [2, 0], [1, 2]]
+    mock_coordinator.current_zone_id = 2
+    mock_coordinator.mower_control_status = {
+        "action": "continue",
+        "status": 0,
+        "value": [[3, -1], [2, 0], [1, 2]],
+        "zones": [[3, -1], [2, 0], [1, 2]],
+        "current_zone_id": 2,
+    }
+
+    sensor = DreameMowerZoneTaskMatrixSensor(mock_coordinator)
+
+    assert sensor.native_value == "3:-1,2:0,1:2"
+    assert sensor.extra_state_attributes == {
+        "zone_entries": [[3, -1], [2, 0], [1, 2]],
+        "reported_zone_order": [3, 2, 1],
+        "active_zone_id": 2,
+        "queued_zone_ids": [3],
+        "completed_zone_ids": [1],
+        "action": "continue",
+        "status_code": 0,
+    }
+
+
+async def test_zone_task_matrix_sensor_live_paused_matrix(mock_coordinator):
+    """The captured live paused matrix is encoded without changing its order."""
+    mock_coordinator.mower_control_zone_entries = [[3, 4], [2, 2], [1, 2]]
+    mock_coordinator.current_zone_id = None
+    mock_coordinator.mower_control_status = {
+        "action": "pause",
+        "status": 4,
+        "value": [[3, 4], [2, 2], [1, 2]],
+        "zones": [[3, 4], [2, 2], [1, 2]],
+        "current_zone_id": None,
+    }
+
+    sensor = DreameMowerZoneTaskMatrixSensor(mock_coordinator)
+
+    assert sensor.native_value == "3:4,2:2,1:2"
+    assert sensor.extra_state_attributes["reported_zone_order"] == [3, 2, 1]
+    assert sensor.extra_state_attributes["completed_zone_ids"] == [2, 1]
+    assert sensor.extra_state_attributes["active_zone_id"] is None
+
+
+async def test_zone_task_matrix_sensor_empty_state(mock_coordinator):
+    """No matrix is represented explicitly rather than as an unavailable sensor."""
+    sensor = DreameMowerZoneTaskMatrixSensor(mock_coordinator)
+
+    assert sensor.native_value == "none"
+    assert sensor.extra_state_attributes["zone_entries"] == []
+    assert sensor.extra_state_attributes["reported_zone_order"] == []
 
 
 async def test_progress_sensor_value(mock_coordinator):
